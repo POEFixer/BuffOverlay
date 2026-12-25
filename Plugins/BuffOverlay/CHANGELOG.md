@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.9
+
+- A stacked buff shows the time left of its last instance. Before, it could count down to 0 while the buff was still on you.
+- A damaged settings file is reported and kept instead of being replaced.
+
 ## 1.0.8
 
 - Built with the current plugin SDK headers (desktop 398: Path of Exile 2 1.0). Nothing changes in what the plugin does.

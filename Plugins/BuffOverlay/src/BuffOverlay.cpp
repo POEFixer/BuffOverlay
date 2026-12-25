@@ -12,7 +12,7 @@
 POEFIXER_PLUGIN_INFO(
     "BuffOverlay",
     "Buff Overlay",
-    "1.0.8",
+    "1.0.9",
     "1k4ru5g3, POEFixer",
     "Shows chosen buffs and skill states as icons, charges, time left or custom text anywhere on screen, with a live preview and drag-to-place.")
 
@@ -22,8 +22,9 @@ namespace {
 // Game data is read at most this often; the overlay interpolates time left
 // between samples, so 20 reads per second look continuous.
 constexpr auto kSampleInterval = std::chrono::milliseconds(50);
-// Edits are written this long after the last change (and on disable/exit).
+// Edits are written this long after the first unsaved one (and on disable/exit).
 constexpr auto kSaveDelay = std::chrono::milliseconds(1000);
+constexpr auto kSaveRetry = std::chrono::seconds(10);   // after a write that failed
 constexpr size_t kMaxIconCache = 64;
 // A settings file that was locked at load is read again this often, this many times.
 constexpr auto kLoadRetryEvery = std::chrono::seconds(2);
@@ -81,6 +82,16 @@ void BuffOverlayPlugin::AdoptLoaded(LoadOrigin origin, Settings&& loaded) {
     m_selected = 0;
     m_dragging = -1;
     m_saveError = nullptr;
+    m_saveFailureLogged = false;
+    m_onDisk = origin == LoadOrigin::Json ? SerializeJsonSettings(m_settings) : std::string();
+    if (origin == LoadOrigin::Corrupt) {
+        m_loadBlocked = true;
+        m_loadRetriesLeft = 0;
+        m_saveError = I18n::Key("notice_settings_damaged");
+        ctx()->Log.Warn("[BuffOverlay] config/settings.json is damaged; the defaults are in use and it is replaced only "
+                        "if a setting is changed");
+        return;
+    }
     if (origin == LoadOrigin::Unreadable) {
         m_loadBlocked = true;
         m_saveError = I18n::Key("notice_settings_unreadable");
@@ -89,12 +100,13 @@ void BuffOverlayPlugin::AdoptLoaded(LoadOrigin origin, Settings&& loaded) {
         return;
     }
     m_loadBlocked = false;
-    // First start or migration from the original plugin's settings.txt: write
-    // the JSON file now so the result is on disk even if the game crashes.
+    // First start or import of the original plugin's settings.txt: write the
+    // JSON file now, so the result survives a crash of the program.
     if (origin != LoadOrigin::Json) {
         m_dirty = true;
         FlushSettingsIfDue(true);
     }
+    if (!m_dirty) RetireLegacyFile(DirectoryPath());
     if (origin == LoadOrigin::Legacy)
         ctx()->Log.Info("[BuffOverlay] Imported trackers from config/settings.txt into config/settings.json");
 }
@@ -144,7 +156,7 @@ void BuffOverlayPlugin::SaveSettings() {
 }
 
 void BuffOverlayPlugin::MarkDirty(bool rulesChanged) {
-    if (!m_dirty) m_dirtySince = Clock::now();
+    if (!m_dirty) m_saveDue = Clock::now() + kSaveDelay;
     m_dirty = true;
     if (m_loadBlocked) m_loadRetriesLeft = 0;   // the player's edit wins over a later read
     if (rulesChanged) m_forceSample = true;
@@ -152,20 +164,23 @@ void BuffOverlayPlugin::MarkDirty(bool rulesChanged) {
 
 void BuffOverlayPlugin::FlushSettingsIfDue(bool force) {
     if (!m_dirty) return;
-    if (!force && Clock::now() - m_dirtySince < kSaveDelay) return;
-    // Only an edit reaches here while blocked: keep the unreadable file aside first.
-    if (m_loadBlocked) KeepUnreadableCopy(DirectoryPath());
-    if (SaveSettingsTo(DirectoryPath(), m_settings)) {
+    if (!force && Clock::now() < m_saveDue) return;
+    // Only an edit reaches here while blocked: keep the file it replaces aside first.
+    if (m_loadBlocked) KeepReplacedCopy(DirectoryPath(), m_loadOrigin);
+    if (SaveSettingsTo(DirectoryPath(), m_settings, m_onDisk)) {
         m_dirty = false;
         m_saveError = nullptr;
+        m_saveFailureLogged = false;
         if (m_loadBlocked) {
             m_loadBlocked = false;
-            ctx()->Log.Warn("[BuffOverlay] Replaced the unreadable config/settings.json after a settings change");
+            ctx()->Log.Warn("[BuffOverlay] Replaced config/settings.json, which could not be read, after a settings change");
         }
     } else {
-        // Keep the edit pending and retry after the delay instead of every frame.
-        m_dirtySince = Clock::now();
+        // The edit stays pending; the next try is not on the next frame.
+        m_saveDue = Clock::now() + kSaveRetry;
         m_saveError = I18n::Key("notice_settings_not_written");
+        if (!m_saveFailureLogged) ctx()->Log.Warn("[BuffOverlay] config/settings.json could not be written; trying again");
+        m_saveFailureLogged = true;
     }
 }
 
@@ -201,11 +216,11 @@ void BuffOverlayPlugin::Sample(Clock::time_point now, bool inGame) {
         // The player only: GetSnapshot() would also copy every entity in the area.
         const PluginSDK::Entity player = ctx()->Entities.GetPlayer();
         if (needBuffs && player.Components.HasBuffs()) {
-            std::vector<PluginSDK::Buff> raw = ctx()->Components.EnumerateAggregatedBuffs(player.Components.Buffs);
-            // An older host has no aggregated list; the per-instance list still works.
-            if (raw.empty()) raw = ctx()->Components.EnumerateBuffs(player.Components.Buffs);
+            // Every instance, merged here: the host's own merged list keeps the first instance's time.
+            const std::vector<PluginSDK::Buff> raw = ctx()->Components.EnumerateBuffs(player.Components.Buffs);
             m_buffs.reserve(raw.size());
             for (const auto& b : raw) m_buffs.push_back(ToSample(b));
+            MergeInstances(m_buffs);
         }
         if (needSkills && player.Components.HasActor()) {
             const std::vector<PluginSDK::ActiveSkill> raw = ctx()->Components.EnumerateActiveSkills(player.Components.Actor);

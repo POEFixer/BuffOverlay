@@ -40,7 +40,7 @@ public:
 private:
     using Clock = std::chrono::steady_clock;
 
-    // ---- data (BuffOverlay.cpp) -------------------------------------------
+    // BuffOverlay.cpp
     void SetImGuiContext() const;
     // rulesChanged: what a tracker matches changed, so re-read the game now.
     void MarkDirty(bool rulesChanged = true);
@@ -62,7 +62,7 @@ private:
     // The game's client size (tracker positions are game pixels).
     ImVec2 GameScreenSize() const;
 
-    // ---- overlay (OverlayUI.cpp) ------------------------------------------
+    // OverlayUI.cpp
     struct Visual {
         bool icon = false;          // icon part requested
         const IconTexture* tex = nullptr;
@@ -76,7 +76,7 @@ private:
     void DrawArrangeFrames();
     void DrawArrangeBanner();
 
-    // ---- settings tab (SettingsUI.cpp) ------------------------------------
+    // ui/SettingsUI.cpp
     void DrawSectionGeneral();
     void DrawSectionTrackerList();
     void DrawSectionWatch(Tracker& t);
@@ -91,16 +91,19 @@ private:
 
     Settings m_settings;
     bool m_dirty = false;
-    Clock::time_point m_dirtySince{};
+    Clock::time_point m_saveDue{};       // when a pending edit is written
+    std::string m_onDisk;                // the text settings.json holds; empty: not known
+    bool m_saveFailureLogged = false;
     const char* m_saveError = nullptr;   // a key of lang/en.json; null: none
     LoadOrigin m_loadOrigin = LoadOrigin::Defaults;
-    // The settings file exists but could not be read: nothing is written over it
-    // until the player changes a setting; it is read again a few times meanwhile.
+    // The settings file exists but could not be read or is damaged: nothing is
+    // written over it until the player changes a setting; an unreadable one is
+    // read again a few times meanwhile.
     bool m_loadBlocked = false;
     int m_loadRetriesLeft = 0;
     Clock::time_point m_loadRetryAt{};
 
-    // Sampled game data (refreshed every kSampleIntervalMs, not every frame).
+    // Sampled game data (refreshed every kSampleInterval, not every frame).
     std::vector<BuffSample> m_buffs;
     std::vector<SkillSample> m_skills;
     std::vector<TrackerState> m_states;

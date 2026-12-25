@@ -137,6 +137,7 @@
   "diag_settings_file": "설정: {path}",
   "diag_open_folder": "폴더 열기",
   "notice_settings_unreadable": "config/settings.json 파일이 있지만 읽을 수 없습니다(다른 프로그램이 사용 중일 수 있습니다). 트래커는 표시되지 않으며 파일은 그대로 두고, 잠시 후 다시 읽습니다. 여기서 설정을 변경하면 이 파일이 교체됩니다(사본은 settings.json.unreadable로 보관됩니다).",
+  "notice_settings_damaged": "config/settings.json 파일이 손상되어 읽을 수 없습니다. 트래커는 표시되지 않으며 파일은 그대로 둡니다. 여기서 설정을 변경하면 이 파일이 교체됩니다(사본은 settings.json.corrupt로 보관됩니다).",
   "notice_settings_not_written": "config/settings.json 파일에 쓸 수 없습니다(폴더가 읽기 전용인가요?). 다시 시도하는 중입니다.",
   "overlay_ready": "준비 완료",
   "overlay_not_ready": "준비되지 않음",

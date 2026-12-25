@@ -21,7 +21,8 @@ enum class LoadOrigin {
     Defaults,   // no file at all: first start
     Json,       // config/settings.json
     Legacy,     // migrated from the upstream config/settings.txt
-    Unreadable, // a file exists but could not be read: empty settings, never written over it
+    Unreadable, // a file exists but could not be read: empty settings, written over it only by an edit
+    Corrupt,    // settings.json is damaged: empty settings, written over it only by an edit
 };
 
 // Parses the upstream key=value format. Unknown keys and malformed values are
@@ -37,12 +38,18 @@ std::string SerializeJsonSettings(const Settings& s);
 // Loads from <dir>/config. Never throws; falls back to defaults.
 Settings LoadSettingsFrom(const std::filesystem::path& dir, LoadOrigin& origin);
 
-// Writes <dir>/config/settings.json atomically. Returns false on I/O failure.
-bool SaveSettingsTo(const std::filesystem::path& dir, const Settings& s);
+// Writes <dir>/config/settings.json atomically, unless `onDisk` (the text it was last
+// read or written as; empty: not known) says that it holds these settings already.
+// Returns false on I/O failure.
+bool SaveSettingsTo(const std::filesystem::path& dir, const Settings& s, std::string& onDisk);
 
-// Best effort: copies an unreadable config/settings.json to settings.json.unreadable
-// before the first save replaces it.
-void KeepUnreadableCopy(const std::filesystem::path& dir);
+// Best effort: copies a config/settings.json that could not be loaded (Unreadable or
+// Corrupt) to settings.json.unreadable / .corrupt before the first save replaces it.
+void KeepReplacedCopy(const std::filesystem::path& dir, LoadOrigin origin);
+
+// Best effort: renames config/settings.txt to settings.txt.imported once settings.json
+// holds the settings, so the original plugin's values are never imported a second time.
+void RetireLegacyFile(const std::filesystem::path& dir);
 
 // The example tracker a first start shows, and its name (stored in English; the
 // settings tab shows it in the program language while it is unchanged).

@@ -1,12 +1,12 @@
 // Tracker model and the pure rules that turn a buff / active-skill list into
-// what one tracker shows. No ImGui, no host calls: tests/ builds this alone.
+// what one tracker shows. No ImGui, no host calls: tests/ builds it without the SDK.
 #pragma once
 
 #include "TextUtil.h"
 
 #include <algorithm>
 #include <cmath>
-#include <cstdint>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -154,10 +154,8 @@ inline bool Matches(const std::string& name, const std::string& pattern, MatchMo
 }
 
 // Buff names only (never skills). POEFixer 375 and older showed every buff name
-// with a stray "_79" ending (a padding byte read as part of the id); 376 shows
-// the plain id. A pattern saved from those lists keeps matching the same buff,
-// judged against the name as the old list showed it (name + "_79"), and only
-// for patterns that carry that ending:
+// with a stray "_79" ending; 376 and newer show the plain id. Users' saved patterns
+// still carry that ending, so they are judged against name + "_79" as well:
 //  - a pattern ending in "_79": Exact and Prefix match the name equal to the
 //    pattern without "_79", Contains a name that ends with it;
 //  - a Prefix pattern ending in "_" (the picker's prefix of an old "<id>_79")
@@ -216,6 +214,31 @@ struct SkillSample {
 
 inline bool IsPermanent(const BuffSample& b) {
     return b.totalTime <= 0.0f || !std::isfinite(b.timeLeft) || !std::isfinite(b.totalTime);
+}
+
+// The game keeps one entry per instance of a buff (a charge can be its own instance with its own
+// timer). Turns that list into one entry per name, in the order the names first appear: the
+// charges are the first instance's plus one per further instance, as the game's charge icon counts
+// them, and the time is that of the instance that ends last, because the buff lasts until then. A
+// permanent instance decides only when no timed one is there.
+inline void MergeInstances(std::vector<BuffSample>& buffs) {
+    size_t count = 0;
+    for (size_t i = 0; i < buffs.size(); ++i) {
+        BuffSample& b = buffs[i];
+        const auto end = buffs.begin() + static_cast<std::ptrdiff_t>(count);
+        const auto have = std::find_if(buffs.begin(), end, [&](const BuffSample& o) { return o.name == b.name; });
+        if (have == end) {
+            if (count != i) buffs[count] = std::move(b);
+            ++count;
+            continue;
+        }
+        ++have->charges;
+        if (!IsPermanent(b) && (IsPermanent(*have) || b.timeLeft > have->timeLeft)) {
+            have->timeLeft = b.timeLeft;
+            have->totalTime = b.totalTime;
+        }
+    }
+    buffs.resize(count);
 }
 
 inline int SkillValueOf(const SkillSample& s, SkillValue v) {
@@ -326,7 +349,7 @@ inline void FormatTrackerText(const Tracker& t, const TrackerState& s, float ela
 
     char time[64] = "";
     if (parts.time && !skill) {
-        // Permanent wins over a timed match only when nothing timed matched.
+        // The infinity sign only when no timed buff matched.
         if (s.found && !s.timed && s.permanent) {
             // The host font carries no U+221E; the merged icon font has an infinity sign.
             std::snprintf(time, sizeof(time), "%s", "\xef\x94\xb4");  // ICON_FA_INFINITY

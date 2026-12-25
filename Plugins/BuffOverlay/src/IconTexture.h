@@ -16,18 +16,7 @@ struct IconTexture {
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> srv;
     int width = 0;
     int height = 0;
-    // The resolved path of the last load attempt (also kept on failure, so a
-    // broken path is not retried every frame) and why it failed (translated
-    // where it is shown; empty: no failure).
-    std::wstring attemptedPath;
-    LocText error;
-
-    void Reset() {
-        srv.Reset();
-        width = height = 0;
-        attemptedPath.clear();
-        error = LocText{};
-    }
+    LocText error;   // why the load failed (translated where it is shown); empty: it did not
 };
 
 // Images larger than this on either side are refused (an icon never needs it,

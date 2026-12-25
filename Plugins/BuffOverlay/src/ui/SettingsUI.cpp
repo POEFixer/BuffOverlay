@@ -11,7 +11,6 @@
 
 #include <shellapi.h>
 
-#include <cfloat>
 #include <set>
 #include <string>
 

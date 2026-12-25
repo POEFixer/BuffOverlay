@@ -137,6 +137,7 @@
   "diag_settings_file": "Настройки: {path}",
   "diag_open_folder": "Открыть папку",
   "notice_settings_unreadable": "config/settings.json существует, но не читается (возможно, его использует другая программа). Ваши трекеры не показываются, а файл не трогается; через мгновение он будет прочитан снова. Изменение любой настройки здесь заменит его (копия сохранится как settings.json.unreadable).",
+  "notice_settings_damaged": "config/settings.json повреждён и не читается. Ваши трекеры не показываются, а файл не трогается. Изменение любой настройки здесь заменит его (копия сохранится как settings.json.corrupt).",
   "notice_settings_not_written": "Не удалось записать config/settings.json (папка только для чтения?). Повторяем.",
   "overlay_ready": "готово",
   "overlay_not_ready": "не готово",

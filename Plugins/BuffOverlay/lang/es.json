@@ -137,6 +137,7 @@
   "diag_settings_file": "Configuración: {path}",
   "diag_open_folder": "Abrir carpeta",
   "notice_settings_unreadable": "config/settings.json existe, pero no se pudo leer (puede que otro programa lo esté usando). Tus rastreadores no se muestran y el archivo se deja intacto; se vuelve a leer en un momento. Si cambias un ajuste aquí, lo reemplazará (se conserva una copia como settings.json.unreadable).",
+  "notice_settings_damaged": "config/settings.json está dañado y no se pudo leer. Tus rastreadores no se muestran y el archivo se deja intacto. Si cambias un ajuste aquí, lo reemplazará (se conserva una copia como settings.json.corrupt).",
   "notice_settings_not_written": "No se pudo escribir config/settings.json (¿la carpeta es de solo lectura?). Reintentando.",
   "overlay_ready": "listo",
   "overlay_not_ready": "no listo",

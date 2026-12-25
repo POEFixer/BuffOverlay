@@ -137,6 +137,7 @@
   "diag_settings_file": "設定檔：{path}",
   "diag_open_folder": "開啟資料夾",
   "notice_settings_unreadable": "config/settings.json 存在，但無法讀取（可能有其他程式正在使用）。你的追蹤器不會顯示，該檔案也保持不動；稍後會再次讀取。在此變更任何設定都會取代該檔案（會保留一份副本，名為 settings.json.unreadable）。",
+  "notice_settings_damaged": "config/settings.json 已損毀，無法讀取。你的追蹤器不會顯示，該檔案也保持不動。在此變更任何設定都會取代該檔案（會保留一份副本，名為 settings.json.corrupt）。",
   "notice_settings_not_written": "無法寫入 config/settings.json（資料夾是否為唯讀？）。正在重試。",
   "overlay_ready": "就緒",
   "overlay_not_ready": "未就緒",

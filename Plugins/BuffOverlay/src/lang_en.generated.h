@@ -63,6 +63,7 @@ inline constexpr PluginSDK::I18n::Entry kPluginLangEn[] = {
     { "look_text_colour", "Text colour" },
     { "look_text_size", "Text size" },
     { "look_text_size_tip", "Text height as a multiple of the menu font." },
+    { "notice_settings_damaged", "config/settings.json is damaged and could not be read. Your trackers are not shown and the file is left alone. Changing a setting here replaces it (a copy is kept as settings.json.corrupt)." },
     { "notice_settings_imported", "Your trackers from the original Buff Overlay were imported into config/settings.json." },
     { "notice_settings_not_written", "Could not write config/settings.json (is the folder read-only?). Retrying." },
     { "notice_settings_unreadable", "config/settings.json exists but could not be read (another program may be using it). Your trackers are not shown and the file is left alone; it is read again in a moment. Changing a setting here replaces it (a copy is kept as settings.json.unreadable)." },

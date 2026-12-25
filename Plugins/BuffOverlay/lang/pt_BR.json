@@ -137,6 +137,7 @@
   "diag_settings_file": "Configurações: {path}",
   "diag_open_folder": "Abrir a pasta",
   "notice_settings_unreadable": "O arquivo config/settings.json existe, mas não pôde ser lido (outro programa pode estar usando). Seus rastreadores não são exibidos e o arquivo é deixado como está; ele será lido de novo em instantes. Alterar uma configuração aqui o substitui (uma cópia é mantida como settings.json.unreadable).",
+  "notice_settings_damaged": "O arquivo config/settings.json está danificado e não pôde ser lido. Seus rastreadores não são exibidos e o arquivo é deixado como está. Alterar uma configuração aqui o substitui (uma cópia é mantida como settings.json.corrupt).",
   "notice_settings_not_written": "Não foi possível gravar config/settings.json (a pasta é somente leitura?). Tentando de novo.",
   "overlay_ready": "pronto",
   "overlay_not_ready": "não pronto",

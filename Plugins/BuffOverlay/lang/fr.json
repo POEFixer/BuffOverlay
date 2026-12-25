@@ -137,6 +137,7 @@
   "diag_settings_file": "Paramètres : {path}",
   "diag_open_folder": "Ouvrir le dossier",
   "notice_settings_unreadable": "config/settings.json existe, mais n'a pas pu être lu (un autre programme l'utilise peut-être). Vos indicateurs ne sont pas affichés et le fichier est laissé tel quel ; il sera relu dans un instant. Modifier un paramètre ici le remplace (une copie est conservée sous le nom settings.json.unreadable).",
+  "notice_settings_damaged": "config/settings.json est endommagé et n'a pas pu être lu. Vos indicateurs ne sont pas affichés et le fichier est laissé tel quel. Modifier un paramètre ici le remplace (une copie est conservée sous le nom settings.json.corrupt).",
   "notice_settings_not_written": "Impossible d'écrire config/settings.json (le dossier est-il en lecture seule ?). Nouvelle tentative.",
   "overlay_ready": "prêt",
   "overlay_not_ready": "pas prêt",

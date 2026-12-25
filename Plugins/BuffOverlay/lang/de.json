@@ -137,6 +137,7 @@
   "diag_settings_file": "Einstellungen: {path}",
   "diag_open_folder": "Ordner öffnen",
   "notice_settings_unreadable": "config/settings.json ist vorhanden, konnte aber nicht gelesen werden (möglicherweise greift ein anderes Programm darauf zu). Deine Tracker werden nicht angezeigt und die Datei bleibt unberührt; sie wird in Kürze erneut gelesen. Wenn du hier eine Einstellung änderst, wird sie ersetzt (eine Kopie bleibt als settings.json.unreadable erhalten).",
+  "notice_settings_damaged": "config/settings.json ist beschädigt und konnte nicht gelesen werden. Deine Tracker werden nicht angezeigt und die Datei bleibt unberührt. Wenn du hier eine Einstellung änderst, wird sie ersetzt (eine Kopie bleibt als settings.json.corrupt erhalten).",
   "notice_settings_not_written": "config/settings.json konnte nicht geschrieben werden (ist der Ordner schreibgeschützt?). Neuer Versuch folgt.",
   "overlay_ready": "bereit",
   "overlay_not_ready": "nicht bereit",

@@ -137,6 +137,7 @@
   "diag_settings_file": "การตั้งค่า: {path}",
   "diag_open_folder": "เปิดโฟลเดอร์",
   "notice_settings_unreadable": "config/settings.json มีอยู่แต่อ่านไม่ได้ (อาจมีโปรแกรมอื่นกำลังใช้งานอยู่) จึงไม่แสดงตัวติดตามของคุณและจะไม่แตะต้องไฟล์นี้ ระบบจะอ่านใหม่อีกครั้งในอีกสักครู่ การเปลี่ยนการตั้งค่าใดๆ ที่นี่จะเขียนทับไฟล์นี้ (ระบบเก็บสำเนาไว้เป็น settings.json.unreadable)",
+  "notice_settings_damaged": "config/settings.json เสียหายและอ่านไม่ได้ จึงไม่แสดงตัวติดตามของคุณและจะไม่แตะต้องไฟล์นี้ การเปลี่ยนการตั้งค่าใดๆ ที่นี่จะเขียนทับไฟล์นี้ (ระบบเก็บสำเนาไว้เป็น settings.json.corrupt)",
   "notice_settings_not_written": "เขียน config/settings.json ไม่ได้ (โฟลเดอร์เป็นแบบอ่านอย่างเดียวหรือไม่?) กำลังลองใหม่",
   "overlay_ready": "พร้อม",
   "overlay_not_ready": "ไม่พร้อม",

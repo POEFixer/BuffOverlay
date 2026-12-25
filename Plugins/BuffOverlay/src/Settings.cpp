@@ -6,7 +6,6 @@
 
 #include <charconv>
 #include <climits>
-#include <cstdlib>
 
 namespace BuffOverlay {
 namespace {
@@ -191,7 +190,7 @@ Settings ParseLegacySettings(const std::string& text) {
     s.trackers.resize(std::min(trackerCount, kMaxTrackers));
 
     for (const auto& [key, val] : kv) {
-        // "Preview" and "Debug" were persisted upstream; both are session-only now.
+        // The original file's other keys ("Preview", "Debug") are ignored.
         if (key.size() < 4 || key[0] != 'T') continue;
         const size_t dot = key.find('.');
         if (dot == std::string::npos || dot < 2) continue;
@@ -264,12 +263,12 @@ Settings LoadSettingsFrom(const std::filesystem::path& dir, LoadOrigin& origin) 
             origin = LoadOrigin::Json;
             return s;
         }
-        // A damaged file is kept aside instead of being overwritten silently.
-        std::error_code ec;
-        std::filesystem::copy_file(cfg / L"settings.json", cfg / L"settings.json.corrupt",
-                                   std::filesystem::copy_options::overwrite_existing, ec);
-    } else if (PathPresent(cfg / L"settings.json")) {
-        // Present but not readable (locked, denied): not a first start.
+        // Damaged: not a first start, and not a reason to import the original
+        // plugin's old file again.
+        origin = LoadOrigin::Corrupt;
+        return s;
+    }
+    if (PathPresent(cfg / L"settings.json")) {
         origin = LoadOrigin::Unreadable;
         return s;
     }
@@ -286,13 +285,25 @@ Settings LoadSettingsFrom(const std::filesystem::path& dir, LoadOrigin& origin) 
     return s;
 }
 
-bool SaveSettingsTo(const std::filesystem::path& dir, const Settings& s) {
-    return WriteFileAtomic(dir / L"config" / L"settings.json", SerializeJsonSettings(s));
+bool SaveSettingsTo(const std::filesystem::path& dir, const Settings& s, std::string& onDisk) {
+    const std::filesystem::path path = dir / L"config" / L"settings.json";
+    std::string text = SerializeJsonSettings(s);
+    if (text == onDisk && PathPresent(path)) return true;
+    if (!WriteFileAtomic(path, text)) return false;
+    onDisk = std::move(text);
+    return true;
 }
 
-void KeepUnreadableCopy(const std::filesystem::path& dir) {
+void KeepReplacedCopy(const std::filesystem::path& dir, LoadOrigin origin) {
+    const std::filesystem::path path = dir / L"config" / L"settings.json";
+    std::filesystem::path copy = path;
+    copy += origin == LoadOrigin::Corrupt ? L".corrupt" : L".unreadable";
+    ::CopyFileW(path.c_str(), copy.c_str(), FALSE);
+}
+
+void RetireLegacyFile(const std::filesystem::path& dir) {
     const std::filesystem::path cfg = dir / L"config";
-    ::CopyFileW((cfg / L"settings.json").c_str(), (cfg / L"settings.json.unreadable").c_str(), FALSE);
+    ::MoveFileExW((cfg / L"settings.txt").c_str(), (cfg / L"settings.txt.imported").c_str(), MOVEFILE_REPLACE_EXISTING);
 }
 
 } // namespace BuffOverlay

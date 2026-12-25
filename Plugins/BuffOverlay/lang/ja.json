@@ -137,6 +137,7 @@
   "diag_settings_file": "設定: {path}",
   "diag_open_folder": "フォルダを開く",
   "notice_settings_unreadable": "config/settings.json は存在しますが、読み込めませんでした（別のプログラムが使用している可能性があります）。トラッカーは表示されず、ファイルには手を加えません。しばらくしてからもう一度読み込みます。ここで設定を変更するとファイルが置き換えられます（コピーは settings.json.unreadable として残ります）。",
+  "notice_settings_damaged": "config/settings.json が破損しているため、読み込めませんでした。トラッカーは表示されず、ファイルには手を加えません。ここで設定を変更するとファイルが置き換えられます（コピーは settings.json.corrupt として残ります）。",
   "notice_settings_not_written": "config/settings.json に書き込めませんでした（フォルダが読み取り専用ではありませんか？）。再試行します。",
   "overlay_ready": "準備完了",
   "overlay_not_ready": "準備中",

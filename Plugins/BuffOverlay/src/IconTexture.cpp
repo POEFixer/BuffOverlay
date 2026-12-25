@@ -3,7 +3,6 @@
 #include <Windows.h>
 #include <wincodec.h>
 
-#include <cstdio>
 #include <system_error>
 #include <vector>
 
@@ -47,7 +46,6 @@ std::filesystem::path ResolveIconPath(const std::filesystem::path& pluginDir, co
 bool LoadIconTexture(ID3D11Device* device, const std::filesystem::path& path, IconTexture& out) {
     out.srv.Reset();
     out.width = out.height = 0;
-    out.attemptedPath = path.wstring();
     out.error = LocText{};
 
     if (!device) { out.error = LocText{ I18n::Key("icon_error_no_device") }; return false; }
