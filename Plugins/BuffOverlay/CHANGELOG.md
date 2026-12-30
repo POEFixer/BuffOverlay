@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0
+
+- Built with the plugin SDK headers of POEFixer 438. Nothing changes in what the plugin does.
+
 ## 1.0.9
 
 - A stacked buff shows the time left of its last instance. Before, it could count down to 0 while the buff was still on you.
