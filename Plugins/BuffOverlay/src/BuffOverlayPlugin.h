@@ -49,6 +49,12 @@ private:
     void RetryBlockedLoad();
     void Sample(Clock::time_point now, bool inGame);
     void EvaluateTrackers();
+    // For the settings page's dots: how a tracker's extra condition was judged at the last sample.
+    // Call EvaluateTrackers() after adding or removing one, so the indices agree at once.
+    ConditionState ConditionStateAt(size_t tracker, size_t condition) const {
+        return tracker < m_states.size() && condition < kMaxConditions ? m_states[tracker].conditions[condition]
+                                                                       : ConditionState::NotChecked;
+    }
     bool ListsWanted(Clock::time_point now) const { return now < m_listsWantedUntil; }
     void WantLists() { m_listsWantedUntil = Clock::now() + std::chrono::milliseconds(1500); }
     const IconTexture* IconFor(const Tracker& t);
@@ -80,10 +86,13 @@ private:
     void DrawSectionGeneral();
     void DrawSectionTrackerList();
     void DrawSectionWatch(Tracker& t);
+    void DrawSectionOnlyWhile(Tracker& t);
     void DrawSectionShow(Tracker& t);
     void DrawSectionLook(Tracker& t);
     void DrawSectionDiagnostics();
-    void DrawPatternPicker(Tracker& t);
+    void DrawNameField(int source, std::string& pattern, int& matchMode, float width, const char* hint);
+    void DrawPatternPicker(int source, std::string& pattern, int& matchMode);
+    void DrawConditionDot(const Tracker& t, size_t index) const;
     void DrawIconPicker(Tracker& t);
     void DrawPreview(const Tracker& t, size_t index);
     void ScanIconFolder();
@@ -92,7 +101,8 @@ private:
     Settings m_settings;
     bool m_dirty = false;
     Clock::time_point m_saveDue{};       // when a pending edit is written
-    std::string m_onDisk;                // the text settings.json holds; empty: not known
+    // The settings settings.json holds, as this version writes them (see SaveSettingsTo); empty: not known.
+    std::string m_onDisk;
     bool m_saveFailureLogged = false;
     const char* m_saveError = nullptr;   // a key of lang/en.json; null: none
     LoadOrigin m_loadOrigin = LoadOrigin::Defaults;
@@ -106,6 +116,7 @@ private:
     // Sampled game data (refreshed every kSampleInterval, not every frame).
     std::vector<BuffSample> m_buffs;
     std::vector<SkillSample> m_skills;
+    PlayerLists m_listsRead;             // which of the two the last sample really read
     std::vector<TrackerState> m_states;
     Clock::time_point m_sampleTime{};
     bool m_haveSample = false;

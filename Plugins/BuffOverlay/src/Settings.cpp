@@ -97,7 +97,31 @@ void Read(const json& j, const char* key, T& out) {
     }
 }
 
+json ConditionToJson(const Condition& c) {
+    return json{
+        { "source", c.source },
+        { "pattern", c.pattern },
+        { "matchMode", c.matchMode },
+        { "skillValue", c.skillValue },
+        { "compare", c.compare },
+        { "value", c.value },
+    };
+}
+
+Condition ConditionFromJson(const json& j) {
+    Condition c;
+    Read(j, "source", c.source);
+    Read(j, "pattern", c.pattern);
+    Read(j, "matchMode", c.matchMode);
+    Read(j, "skillValue", c.skillValue);
+    Read(j, "compare", c.compare);
+    Read(j, "value", c.value);
+    return c;   // clamped with its tracker (Sanitize)
+}
+
 json TrackerToJson(const Tracker& t) {
+    json conditions = json::array();
+    for (const Condition& c : t.conditions) conditions.push_back(ConditionToJson(c));
     return json{
         { "enabled", t.enabled },
         { "label", t.label },
@@ -107,6 +131,7 @@ json TrackerToJson(const Tracker& t) {
         { "skillValue", t.skillValue },
         { "stageCompare", t.stageCompare },
         { "stageValue", t.stageValue },
+        { "conditions", std::move(conditions) },
         { "displayMode", t.displayMode },
         { "missingMode", t.missingMode },
         { "sumCharges", t.sumCharges },
@@ -133,6 +158,10 @@ Tracker TrackerFromJson(const json& j) {
     Read(j, "skillValue", t.skillValue);
     Read(j, "stageCompare", t.stageCompare);
     Read(j, "stageValue", t.stageValue);
+    if (const auto it = j.find("conditions"); it != j.end() && it->is_array()) {
+        for (const json& cj : *it)
+            if (cj.is_object()) t.conditions.push_back(ConditionFromJson(cj));
+    }
     Read(j, "displayMode", t.displayMode);
     Read(j, "missingMode", t.missingMode);
     Read(j, "sumCharges", t.sumCharges);
@@ -148,6 +177,12 @@ Tracker TrackerFromJson(const json& j) {
     t.iconPath = NormalizePath(t.iconPath);
     Sanitize(t);
     return t;
+}
+
+// Before version 2 a buff tracker's comparison was saved without any effect. One left over from
+// a skill must not start to hide the tracker.
+void DropUnusedComparison(Tracker& t) {
+    if (!IsSkill(t.source)) ResetComparison(t);
 }
 
 } // namespace
@@ -222,7 +257,10 @@ Settings ParseLegacySettings(const std::string& text) {
         else if (field == "TextBackground") t.textBackground = Trim(val) == "1";
         else if (field == "BackgroundColor") ParseColor(val, t.backgroundColor);
     }
-    for (Tracker& t : s.trackers) Sanitize(t);
+    for (Tracker& t : s.trackers) {
+        Sanitize(t);
+        DropUnusedComparison(t);
+    }
     return s;
 }
 
@@ -230,13 +268,17 @@ bool ParseJsonSettings(const std::string& text, Settings& out) {
     const json j = json::parse(text, nullptr, /*allow_exceptions=*/false, /*ignore_comments=*/true);
     if (!j.is_object()) return false;
     Settings s;
+    int version = 0;   // no version: older than 2
+    Read(j, "version", version);
     Read(j, "textOutline", s.textOutline);
     Read(j, "opacity", s.opacity);
     s.opacity = std::isfinite(s.opacity) ? std::clamp(s.opacity, 0.1f, 1.0f) : 1.0f;
     if (const auto it = j.find("trackers"); it != j.end() && it->is_array()) {
         for (const json& tj : *it) {
             if (s.trackers.size() >= kMaxTrackers) break;
-            s.trackers.push_back(TrackerFromJson(tj));
+            Tracker t = TrackerFromJson(tj);
+            if (version < 2) DropUnusedComparison(t);
+            s.trackers.push_back(std::move(t));
         }
     }
     out = std::move(s);
@@ -247,7 +289,7 @@ std::string SerializeJsonSettings(const Settings& s) {
     json trackers = json::array();
     for (const Tracker& t : s.trackers) trackers.push_back(TrackerToJson(t));
     const json j{
-        { "version", 1 },
+        { "version", kSettingsVersion },
         { "textOutline", s.textOutline },
         { "opacity", s.opacity },
         { "trackers", std::move(trackers) },

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.1
+
+- New part "Only while": up to 3 extra conditions for a tracker, on your buffs and skills. The tracker shows only while all of them hold, for example an icon that appears only while a skill is ready and you have 5 Power Charges.
+- "Show when" and "Compare with" now work for buffs too: show a buff only from a number of charges or stacks on.
+- A dot beside each condition shows whether it holds right now.
+- Your trackers keep working as before. A comparison that was saved for a buff without any effect is cleared.
+
 ## 1.1.0
 
 - Built with the plugin SDK headers of POEFixer 438. Nothing changes in what the plugin does.

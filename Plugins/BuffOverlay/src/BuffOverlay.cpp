@@ -12,7 +12,7 @@
 POEFIXER_PLUGIN_INFO(
     "BuffOverlay",
     "Buff Overlay",
-    "1.1.0",
+    "1.1.1",
     "1k4ru5g3, POEFixer",
     "Shows chosen buffs and skill states as icons, charges, time left or custom text anywhere on screen, with a live preview and drag-to-place.")
 
@@ -49,6 +49,28 @@ SkillSample ToSample(const PluginSDK::ActiveSkill& k) {
     s.canBeUsed = k.CanBeUsed;
     return s;
 }
+
+// The player for SampleLists.
+struct HostPlayer {
+    const PluginSDK::Context& host;
+    PluginSDK::ComponentAddresses components{};
+
+    // The player only: GetSnapshot() would also copy every entity in the area.
+    void FindPlayer() { components = host.Entities.GetPlayer().Components; }
+    bool HasBuffs() const { return components.HasBuffs(); }
+    bool HasSkills() const { return components.HasActor(); }
+    void ReadBuffs(std::vector<BuffSample>& out) const {
+        // Every instance (SampleLists merges them): the host's own merged list keeps the first instance's time.
+        const std::vector<PluginSDK::Buff> raw = host.Components.EnumerateBuffs(components.Buffs);
+        out.reserve(raw.size());
+        for (const auto& b : raw) out.push_back(ToSample(b));
+    }
+    void ReadSkills(std::vector<SkillSample>& out) const {
+        const std::vector<PluginSDK::ActiveSkill> raw = host.Components.EnumerateActiveSkills(components.Actor);
+        out.reserve(raw.size());
+        for (const auto& k : raw) out.push_back(ToSample(k));
+    }
+};
 
 } // namespace
 
@@ -145,6 +167,7 @@ void BuffOverlayPlugin::OnDisable() {
     m_buffs.clear();
     m_skills.clear();
     m_states.clear();
+    m_listsRead = {};
     m_haveSample = false;
 }
 
@@ -194,6 +217,7 @@ void BuffOverlayPlugin::Sample(Clock::time_point now, bool inGame) {
         if (m_haveSample) {
             m_buffs.clear();
             m_skills.clear();
+            m_listsRead = {};
             m_haveSample = false;
             EvaluateTrackers();
         }
@@ -202,32 +226,8 @@ void BuffOverlayPlugin::Sample(Clock::time_point now, bool inGame) {
     if (!m_forceSample && m_haveSample && now - m_sampleTime < kSampleInterval) return;
     m_forceSample = false;
 
-    bool needBuffs = false, needSkills = false;
-    for (const Tracker& t : m_settings.trackers) {
-        if (!t.enabled || t.pattern.empty()) continue;
-        if (static_cast<SourceMode>(t.source) == SourceMode::ActiveSkill) needSkills = true;
-        else needBuffs = true;
-    }
-    if (ListsWanted(now)) needBuffs = needSkills = true;
-
-    m_buffs.clear();
-    m_skills.clear();
-    if (needBuffs || needSkills) {
-        // The player only: GetSnapshot() would also copy every entity in the area.
-        const PluginSDK::Entity player = ctx()->Entities.GetPlayer();
-        if (needBuffs && player.Components.HasBuffs()) {
-            // Every instance, merged here: the host's own merged list keeps the first instance's time.
-            const std::vector<PluginSDK::Buff> raw = ctx()->Components.EnumerateBuffs(player.Components.Buffs);
-            m_buffs.reserve(raw.size());
-            for (const auto& b : raw) m_buffs.push_back(ToSample(b));
-            MergeInstances(m_buffs);
-        }
-        if (needSkills && player.Components.HasActor()) {
-            const std::vector<PluginSDK::ActiveSkill> raw = ctx()->Components.EnumerateActiveSkills(player.Components.Actor);
-            m_skills.reserve(raw.size());
-            for (const auto& k : raw) m_skills.push_back(ToSample(k));
-        }
-    }
+    HostPlayer player{ *ctx() };
+    m_listsRead = SampleLists(m_settings.trackers, ListsWanted(now), player, m_buffs, m_skills);
     m_sampleTime = now;
     m_haveSample = true;
     EvaluateTrackers();
@@ -236,7 +236,7 @@ void BuffOverlayPlugin::Sample(Clock::time_point now, bool inGame) {
 void BuffOverlayPlugin::EvaluateTrackers() {
     m_states.resize(m_settings.trackers.size());
     for (size_t i = 0; i < m_settings.trackers.size(); ++i)
-        m_states[i] = Evaluate(m_settings.trackers[i], m_buffs, m_skills);
+        m_states[i] = Evaluate(m_settings.trackers[i], m_buffs, m_skills, m_listsRead);
 }
 
 ImVec2 BuffOverlayPlugin::GameScreenSize() const {

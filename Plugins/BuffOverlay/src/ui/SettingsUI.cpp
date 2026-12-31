@@ -1,7 +1,7 @@
 // Buff Overlay — the plugin's tab in the host's Plugins window. One card per
-// topic: Overlay, Trackers, then the selected tracker's What to watch / What
-// to show / Look and position, and a collapsed Diagnostics card at the end.
-// Every text is a key of lang/en.json.
+// topic: Overlay, Trackers, then the selected tracker's What to watch / Only
+// while / What to show / Look and position, and a collapsed Diagnostics card at
+// the end. Every text is a key of lang/en.json.
 #include "../BuffOverlayPlugin.h"
 
 #include "../../../../POEFixer/imgui/IconsFontAwesome6.h"
@@ -32,16 +32,33 @@ constexpr const char* kCompareItems[] = { I18n::Key("compare_always"), I18n::Key
                                           I18n::Key("compare_less_equal") };
 constexpr const char* kBoolItems[] = { I18n::Key("compare_always"), I18n::Key("compare_when_ready"),
                                        I18n::Key("compare_when_not_ready") };
+// The source of an extra condition: short words, a condition is one row.
+constexpr const char* kConditionSourceItems[] = { I18n::Key("only_while_source_buff"),
+                                                  I18n::Key("only_while_source_skill") };
+// By ConditionCompare.
+constexpr const char* kConditionCompareItems[] = { I18n::Key("compare_present"), I18n::Key("compare_equal"),
+                                                   I18n::Key("compare_not_equal"), I18n::Key("compare_greater"),
+                                                   I18n::Key("compare_greater_equal"), I18n::Key("compare_less"),
+                                                   I18n::Key("compare_less_equal"), I18n::Key("compare_absent") };
 constexpr const char* kTextItems[] = { I18n::Key("show_text_none"), I18n::Key("show_text_value"),
                                        I18n::Key("show_text_custom") };
 constexpr const char* kMissingItems[] = { I18n::Key("watch_missing_hide"), I18n::Key("watch_missing_zero") };
 
-// A combo whose items are keys, shown in the program language.
+// A combo whose items are keys, shown in the program language. True when another item was chosen.
 template <size_t N>
 bool KeyCombo(const char* id, int& value, const char* const (&keys)[N]) {
     const char* items[N];
     for (size_t i = 0; i < N; ++i) items[i] = I18n::Tr(keys[i]);
-    return Ui::Combo(id, value, items, static_cast<int>(N));
+    const int before = value;
+    return Ui::Combo(id, value, items, static_cast<int>(N)) && value != before;
+}
+
+// The widest of these texts in the program language.
+template <size_t N>
+float WidestText(const char* const (&keys)[N]) {
+    float w = 0.0f;
+    for (const char* key : keys) w = std::max(w, ImGui::CalcTextSize(I18n::Tr(key)).x);
+    return w;
 }
 
 // "<icon> <text>###<id>": a button whose id does not change with its text.
@@ -58,6 +75,8 @@ void OpenFolder(const std::filesystem::path& dir) {
     ShellExecuteW(nullptr, L"open", dir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
+std::string PickLabel() { return IconLabel(ICON_FA_LIST, I18n::Tr("watch_pick"), "pick"); }
+
 // The tracker name field. The example tracker's shipped English name is shown in the
 // program language (display only); typing that shown text back stores the English again.
 bool LabelField(Tracker& t) {
@@ -67,6 +86,110 @@ bool LabelField(Tracker& t) {
     t.label = shown == shownDefault ? std::string(kExampleTrackerLabel) : shown;
     return true;
 }
+
+// Whether a condition's comparison takes a number: not "is on you" / "is not on you", and not the
+// two choices of "Ready to use".
+bool NeedsNumber(const Condition& c) {
+    switch (static_cast<ConditionCompare>(c.compare)) {
+        case ConditionCompare::Present:
+        case ConditionCompare::Absent: return false;
+        case ConditionCompare::Equal:  return !IsReadyValue(c.source, c.skillValue);
+        default:                       return true;
+    }
+}
+
+// The comparison of a condition: only the choices that fit what it looks at. One that does not fit
+// (a settings file edited by hand) is listed last, so that the field shows what is in force.
+bool ConditionCompareCombo(const char* id, Condition& c) {
+    struct Choice { ConditionCompare compare; int value; };   // value: only for "Ready to use"
+    constexpr size_t kMaxChoices = std::size(kConditionCompareItems) + 1;
+    Choice choices[kMaxChoices];
+    const char* items[kMaxChoices];
+    int count = 0;
+    const auto add = [&](ConditionCompare compare, const char* text, int value = 0) {
+        choices[count] = { compare, value };
+        items[count++] = text;
+    };
+    const auto addPlain = [&](ConditionCompare compare) {
+        add(compare, I18n::Tr(kConditionCompareItems[static_cast<int>(compare)]));
+    };
+    const ConditionCompare stored = static_cast<ConditionCompare>(c.compare);
+    const bool ready = IsReadyValue(c.source, c.skillValue);
+    int current = -1;
+    if (ready) {
+        add(ConditionCompare::Equal, I18n::Tr("compare_when_ready"), 1);
+        add(ConditionCompare::Equal, I18n::Tr("compare_when_not_ready"), 0);
+        if (stored == ConditionCompare::Equal) current = c.value != 0 ? 0 : 1;
+    } else {
+        if (!IsSkill(c.source)) {
+            addPlain(ConditionCompare::Present);
+            addPlain(ConditionCompare::Absent);
+        }
+        for (ConditionCompare numeric : { ConditionCompare::Equal, ConditionCompare::NotEqual, ConditionCompare::Greater,
+                                          ConditionCompare::GreaterEqual, ConditionCompare::Less,
+                                          ConditionCompare::LessEqual })
+            addPlain(numeric);
+        for (int i = 0; i < count; ++i)
+            if (choices[i].compare == stored) current = i;
+    }
+    if (current < 0) {
+        current = count;
+        addPlain(stored);
+    }
+    int chosen = current;
+    if (!Ui::Combo(id, chosen, items, count) || chosen == current) return false;
+    c.compare = static_cast<int>(choices[chosen].compare);
+    if (ready) c.value = choices[chosen].value;
+    return true;
+}
+
+// The fields of one condition, all measured, so that no text is cut and the rows line up.
+struct ConditionLayout {
+    float dot = 0, source = 0, match = 0, skillValue = 0, compare = 0, number = 0, remove = 0;
+    float name = 0;         // the name with its Pick button (on one line: beside a skill value)
+    float block = 0;        // from the dot to the end of the remove button
+    bool anySkill = false;  // some condition has a skill value
+    bool oneLine = false;   // all fields beside the name
+    bool nameLine = false;  // the name has a line of its own, below the source
+    bool matchUp = false;   // then the match mode stands beside the source
+
+    ConditionLayout(const std::vector<Condition>& conditions, float avail) {
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const float gap = style.ItemSpacing.x;
+        dot = Ux::StatusDotWidth();
+        source = Ux::ComboWidth(WidestText(kConditionSourceItems));
+        match = Ux::ComboWidth(WidestText(kMatchItems));
+        skillValue = Ux::ComboWidth(WidestText(kSkillValueItems));
+        compare = Ux::ComboWidth(std::max({ WidestText(kConditionCompareItems),
+                                            ImGui::CalcTextSize(I18n::Tr("compare_when_ready")).x,
+                                            ImGui::CalcTextSize(I18n::Tr("compare_when_not_ready")).x }));
+        float digits = ImGui::CalcTextSize("0000").x;
+        for (const Condition& c : conditions) {
+            anySkill |= IsSkill(c.source);
+            digits = std::max(digits, ImGui::CalcTextSize(Num("%d", c.value).c_str()).x);
+        }
+        number = Ux::NumberWidth(digits);
+        remove = Ui::ButtonWidth(ICON_FA_TRASH);
+
+        const float hint = std::max(ImGui::CalcTextSize(I18n::Tr("only_while_buff_hint")).x,
+                                    ImGui::CalcTextSize(I18n::Tr("watch_pattern_hint_skill")).x);
+        const float minName = std::ceil(hint) + style.FramePadding.x * 2.0f + gap + Ui::ButtonWidth(PickLabel().c_str());
+        const float maxName = std::max(minName, ImGui::GetFontSize() * 24.0f);
+        const float details = match + gap + (anySkill ? skillValue + gap : 0.0f) + compare + gap + number;
+        const float beside = dot + gap + source + gap + gap + remove;   // the name's line without the name
+        oneLine = avail >= beside + minName + gap + details;
+        nameLine = !oneLine && avail < beside + minName;
+        if (oneLine) {
+            name = std::min(avail - beside - gap - details, maxName);
+            block = beside + name + gap + details;
+        } else {
+            // The name's line reaches at least as far as the line below it, where the pane allows it.
+            block = std::min(avail, std::max(beside + maxName, dot + gap + details));
+            name = block - (nameLine ? dot + gap : beside);
+            matchUp = nameLine && block >= beside + match;
+        }
+    }
+};
 
 } // namespace
 
@@ -91,6 +214,7 @@ void BuffOverlayPlugin::DrawSettings() {
         Tracker& t = m_settings.trackers[static_cast<size_t>(m_selected)];
         ImGui::PushID(m_selected);
         DrawSectionWatch(t);
+        DrawSectionOnlyWhile(t);
         DrawSectionShow(t);
         DrawSectionLook(t);
         ImGui::PopID();
@@ -264,7 +388,7 @@ void BuffOverlayPlugin::DrawSectionTrackerList() {
 void BuffOverlayPlugin::DrawSectionWatch(Tracker& t) {
     Ui::BeginCard("##cardWatch");
     Ui::Heading(ICON_FA_MAGNIFYING_GLASS, I18n::Tr("watch_heading"));
-    const bool skill = static_cast<SourceMode>(t.source) == SourceMode::ActiveSkill;
+    const bool skill = IsSkill(t.source);
     const char* name = I18n::Tr("watch_tracker_name");
     const char* watch = I18n::Tr("watch_source");
     const char* find = I18n::Tr("watch_pattern");
@@ -281,26 +405,15 @@ void BuffOverlayPlugin::DrawSectionWatch(Tracker& t) {
     Ui::Tip(I18n::Tr("watch_tracker_name_tip"));
 
     col.Row(watch);
-    if (KeyCombo("##source", t.source, kSourceItems)) { Sanitize(t); MarkDirty(); }
+    if (int source = t.source; KeyCombo("##source", source, kSourceItems)) {
+        SetSource(t, source);
+        MarkDirty();
+    }
     Ui::Tip(I18n::Tr("watch_source_tip"));
 
     col.RowNoWidth(find);
-    const std::string pickLabel = IconLabel(ICON_FA_LIST, I18n::Tr("watch_pick"), "pick");
-    const float pickW = Ui::ButtonWidth(pickLabel.c_str());
-    ImGui::SetNextItemWidth(std::max(ImGui::GetFontSize() * 4.0f,
-                                     Ux::FieldWidth() - pickW - ImGui::GetStyle().ItemSpacing.x));
-    if (Ux::InputStringMax("##pattern", skill ? I18n::Tr("watch_pattern_hint_skill") : I18n::Tr("watch_pattern_hint_buff"),
-                           t.pattern, kMaxTextLen))
-        MarkDirty();
-    Ui::Tip(I18n::Tr("watch_pattern_tip"));
-    ImGui::SameLine();
-    if (Ui::SubtleButton(pickLabel.c_str())) {
-        ImGui::OpenPopup("##patternPicker");
-        WantLists();
-        m_forceSample = true;
-    }
-    Ui::Tip(I18n::Tr("watch_pick_tip"));
-    DrawPatternPicker(t);
+    DrawNameField(t.source, t.pattern, t.matchMode, Ux::FieldWidth(),
+                  skill ? I18n::Tr("watch_pattern_hint_skill") : I18n::Tr("watch_pattern_hint_buff"));
 
     col.Row(match);
     if (KeyCombo("##match", t.matchMode, kMatchItems)) MarkDirty();
@@ -308,17 +421,16 @@ void BuffOverlayPlugin::DrawSectionWatch(Tracker& t) {
 
     ImGui::BeginDisabled(!skill);
     col.Row(skillValue);
-    if (KeyCombo("##skillValue", t.skillValue, kSkillValueItems)) {
-        // Switching to/from the yes/no value: reset a numeric condition it cannot use.
-        t.stageCompare = static_cast<int>(StageCompare::Any);
-        t.stageValue = 0;
+    if (int value = t.skillValue; KeyCombo("##skillValue", value, kSkillValueItems)) {
+        SetSkillValue(t, value);
         MarkDirty();
     }
-    Ui::Tip(I18n::Tr("watch_skill_value_tip"));
+    ImGui::EndDisabled();
+    Ui::Tip(skill ? I18n::Tr("watch_skill_value_tip") : I18n::Tr("watch_only_skills"));
 
-    const bool boolValue = static_cast<SkillValue>(t.skillValue) == SkillValue::CanBeUsed;
+    const bool ready = IsReadyValue(t.source, t.skillValue);
     col.Row(showWhen);
-    if (boolValue) {
+    if (ready) {
         int b = 0;
         if (t.stageCompare == static_cast<int>(StageCompare::Equal)) b = t.stageValue != 0 ? 1 : 2;
         if (KeyCombo("##boolCond", b, kBoolItems)) {
@@ -331,12 +443,11 @@ void BuffOverlayPlugin::DrawSectionWatch(Tracker& t) {
     }
     Ui::Tip(I18n::Tr("watch_show_when_tip"));
 
-    ImGui::BeginDisabled(boolValue || t.stageCompare == static_cast<int>(StageCompare::Any));
+    ImGui::BeginDisabled(ready || t.stageCompare == static_cast<int>(StageCompare::Any));
     col.Row(compareWith);
     if (ImGui::InputInt("##condValue", &t.stageValue)) MarkDirty();
     ImGui::EndDisabled();
-    ImGui::EndDisabled();
-    if (!skill) Ui::Tip(I18n::Tr("watch_only_skills"));
+    Ui::Tip(I18n::Tr("watch_compare_with_tip"));
 
     ImGui::BeginDisabled(skill);
     col.RowNoWidth(several);
@@ -351,12 +462,154 @@ void BuffOverlayPlugin::DrawSectionWatch(Tracker& t) {
     ImGui::Spacing();
 }
 
-void BuffOverlayPlugin::DrawPatternPicker(Tracker& t) {
+// Whether a condition holds right now, in the colours of the tracker list's dots.
+void BuffOverlayPlugin::DrawConditionDot(const Tracker& t, size_t index) const {
+    const Ui::Palette pal = Ui::Colors();
+    switch (ConditionStateAt(static_cast<size_t>(m_selected), index)) {
+        case ConditionState::Holds:
+            Ux::StatusDot(pal.Success);
+            Ui::Tip(I18n::Tr("only_while_dot_holds"));
+            return;
+        case ConditionState::Fails:
+            Ux::StatusDot(pal.TextSecondary);
+            Ui::Tip(I18n::Tr("only_while_dot_fails"));
+            return;
+        case ConditionState::NotChecked: break;
+    }
+    Ux::StatusDot(pal.TextDisabled);
+    Ui::Tip(t.conditions[index].pattern.empty() ? I18n::Tr("only_while_dot_no_name")
+            : !IsJudged(t)                      ? I18n::Tr("only_while_dot_tracker_off")
+                                                : I18n::Tr("only_while_dot_no_area"));
+}
+
+// The extra conditions of a tracker. One condition is one line; in a pane too narrow for that, its name
+// is on the first line and how it is compared below.
+void BuffOverlayPlugin::DrawSectionOnlyWhile(Tracker& t) {
+    Ui::BeginCard("##cardOnlyWhile");
+    Ui::Heading(ICON_FA_LIST_CHECK, I18n::Tr("only_while_heading"), I18n::Tr("only_while_help"));
+    if (t.conditions.empty()) Ui::Hint(I18n::Tr("only_while_none"));
+
+    const ConditionLayout layout(t.conditions, ImGui::GetContentRegionAvail().x);
+    const float gap = ImGui::GetStyle().ItemSpacing.x;
+    size_t removed = t.conditions.size();
+    for (size_t i = 0; i < t.conditions.size(); ++i) {
+        Condition& c = t.conditions[i];
+        const bool skill = IsSkill(c.source);
+        ImGui::PushID(static_cast<int>(i));
+        if (i > 0 && !layout.oneLine) ImGui::Separator();
+        const float left = ImGui::GetCursorPosX();
+        const auto matchField = [&] {
+            ImGui::SetNextItemWidth(layout.match);
+            if (KeyCombo("##match", c.matchMode, kMatchItems)) MarkDirty();
+            Ui::Tip(I18n::Tr("watch_match_tip"));
+        };
+        const auto removeButton = [&] {
+            ImGui::SameLine();
+            ImGui::SetCursorPosX(left + layout.block - layout.remove);
+            if (Ui::SubtleButton(ICON_FA_TRASH "###remove")) removed = i;
+            Ui::Tip(I18n::Tr("only_while_remove_tip"));
+        };
+
+        DrawConditionDot(t, i);
+        ImGui::SameLine();
+        const float fields = ImGui::GetCursorPosX();   // every further line starts here
+        ImGui::SetNextItemWidth(layout.source);
+        if (int source = c.source; KeyCombo("##source", source, kConditionSourceItems)) {
+            SetSource(c, source);
+            MarkDirty();
+        }
+        Ui::Tip(I18n::Tr("only_while_source_tip"));
+        ImGui::SameLine();
+        if (layout.nameLine) {
+            if (layout.matchUp) matchField();
+            removeButton();
+            ImGui::SetCursorPosX(fields);
+        }
+        // On one line a condition on a buff has no skill value: its name takes that room.
+        const float nameW = layout.oneLine && !skill && layout.anySkill ? layout.name + layout.skillValue + gap : layout.name;
+        DrawNameField(c.source, c.pattern, c.matchMode, nameW,
+                      skill ? I18n::Tr("watch_pattern_hint_skill") : I18n::Tr("only_while_buff_hint"));
+        if (!layout.oneLine && !layout.nameLine) removeButton();
+
+        bool lineStart = !layout.oneLine;
+        const auto place = [&](float width) {
+            if (lineStart) ImGui::SetCursorPosX(fields);
+            else Ux::SameLineOrWrap(fields, width);
+            lineStart = false;
+        };
+        if (!layout.matchUp) {
+            place(layout.match);
+            matchField();
+        }
+        if (skill) {
+            place(layout.skillValue);
+            ImGui::SetNextItemWidth(layout.skillValue);
+            if (int value = c.skillValue; KeyCombo("##skillValue", value, kSkillValueItems)) {
+                SetSkillValue(c, value);
+                MarkDirty();
+            }
+            Ui::Tip(I18n::Tr("only_while_skill_value_tip"));
+        }
+        // The comparison and its number stay together.
+        place(NeedsNumber(c) ? layout.compare + gap + layout.number : layout.compare);
+        ImGui::SetNextItemWidth(layout.compare);
+        if (ConditionCompareCombo("##compare", c)) MarkDirty();
+        Ui::Tip(skill ? I18n::Tr("only_while_compare_skill_tip") : I18n::Tr("only_while_compare_buff_tip"));
+        if (NeedsNumber(c)) {
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(layout.number);
+            if (ImGui::InputInt("##value", &c.value)) MarkDirty();
+            Ui::Tip(I18n::Tr("only_while_number_tip"));
+        }
+        if (layout.oneLine) removeButton();
+        ImGui::PopID();
+    }
+    if (!t.conditions.empty()) ImGui::Spacing();
+    if (removed < t.conditions.size()) {
+        t.conditions.erase(t.conditions.begin() + static_cast<std::ptrdiff_t>(removed));
+        EvaluateTrackers();
+        MarkDirty();
+    }
+
+    const bool full = t.conditions.size() >= kMaxConditions;
+    ImGui::BeginDisabled(full);
+    if (ImGui::Button(IconLabel(ICON_FA_PLUS, I18n::Tr("only_while_add"), "addCondition").c_str())) {
+        Condition c;
+        ResetComparison(c);
+        t.conditions.push_back(std::move(c));
+        EvaluateTrackers();
+        MarkDirty();
+    }
+    ImGui::EndDisabled();
+    if (full) Ui::Tip(I18n::TrF("only_while_max", { { "count", Num("%zu", kMaxConditions) } }).c_str());
+    Ui::EndCard();
+    ImGui::Spacing();
+}
+
+// The name of a buff or skill with the Pick button, `width` wide together. Pick lists what is active
+// now and also sets how the name is matched. Needs an ImGui id scope of its own.
+void BuffOverlayPlugin::DrawNameField(int source, std::string& pattern, int& matchMode, float width, const char* hint) {
+    const std::string pickLabel = PickLabel();
+    const float pickW = Ui::ButtonWidth(pickLabel.c_str());
+    ImGui::SetNextItemWidth(std::max(ImGui::GetFontSize() * 4.0f, width - pickW - ImGui::GetStyle().ItemSpacing.x));
+    if (Ux::InputStringMax("##pattern", hint, pattern, kMaxTextLen)) MarkDirty();
+    Ui::Tip(I18n::Tr("watch_pattern_tip"));
+    ImGui::SameLine();
+    if (Ui::SubtleButton(pickLabel.c_str())) {
+        ImGui::OpenPopup("##patternPicker");
+        WantLists();
+        m_forceSample = true;
+    }
+    Ui::Tip(I18n::Tr("watch_pick_tip"));
+    DrawPatternPicker(source, pattern, matchMode);
+}
+
+void BuffOverlayPlugin::DrawPatternPicker(int source, std::string& pattern, int& matchMode) {
     ImGui::SetNextWindowSizeConstraints(ImVec2(ImGui::GetFontSize() * 18.0f, 0.0f),
                                         ImVec2(ImGui::GetFontSize() * 36.0f, ImGui::GetFontSize() * 24.0f));
     if (!ImGui::BeginPopup("##patternPicker")) return;
     WantLists();
-    const bool skill = static_cast<SourceMode>(t.source) == SourceMode::ActiveSkill;
+    const bool skill = IsSkill(source);
     if (!m_inGame) {
         ImGui::TextDisabled("%s", skill ? I18n::Tr("picker_enter_area_skills") : I18n::Tr("picker_enter_area_buffs"));
     } else {
@@ -371,13 +624,13 @@ void BuffOverlayPlugin::DrawPatternPicker(Tracker& t) {
                 if (ImGui::Selectable(n.c_str())) {
                     std::string prefix;
                     if (!skill && SplitNumericSuffix(n, prefix)) {
-                        t.pattern = prefix;
-                        t.matchMode = static_cast<int>(MatchMode::Prefix);
+                        pattern = prefix;
+                        matchMode = static_cast<int>(MatchMode::Prefix);
                     } else {
-                        t.pattern = n;
-                        t.matchMode = static_cast<int>(MatchMode::Exact);
+                        pattern = n;
+                        matchMode = static_cast<int>(MatchMode::Exact);
                     }
-                    Utf8Truncate(t.pattern, kMaxTextLen);
+                    Utf8Truncate(pattern, kMaxTextLen);
                     MarkDirty();
                     ImGui::CloseCurrentPopup();
                 }

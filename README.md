@@ -1,6 +1,6 @@
 # Buff Overlay
 
-Current version: 1.1.0
+Current version: 1.1.1
 
 Requires POE2Fixer 364 or newer.
 
@@ -49,11 +49,51 @@ while the tracker matches something. **Add tracker**, **Duplicate** and
 - **Match**: exact name, starts with, or contains (case-sensitive).
 - **Skill value** (skills only): use stage, total uses, available charges, max
   uses, or ready to use.
-- **Show when** and **Compare with** (skills only): the tracker counts as found
-  only while the skill value meets this condition.
+- **Show when** and **Compare with**: the tracker counts as found only while its
+  value meets this condition. The value of a buff is its charges or stacks, the
+  same number the tracker shows; for a skill it is the chosen skill value.
+- **An icon while a skill is ready**: set **Skill value** to **Ready to use** and
+  **Show when** to **When ready**. There is no number to compare then. Ready
+  means only that the skill is not on cooldown: missing Power Charges, mana or a
+  wrong weapon are not seen. For the charges, add a condition under **Only while**
+  (see the example there).
 - **Several matches** (buffs only): add up the charges of every matching buff,
   or show the first one only.
-- **When not found**: hide the tracker, or show it with 0.
+- **When not found**: hide the tracker, or show it with 0. This also applies while
+  **Show when** is not met or a condition under **Only while** does not hold.
+
+### Only while
+Extra conditions for the tracker, up to 3. All of them must hold, or the tracker
+counts as not found. What the tracker shows always comes from what it watches,
+never from a condition.
+
+- **Add condition** adds one; the button with the bin removes it.
+- A condition looks at a **Buff** on your character or at one of your skills
+  (**Skill**). Its name works as under **What to watch**, with the same **Pick** list.
+- For a buff, **Is on you** and **Is not on you** ask only whether the buff is there.
+  Use them for buffs without charges or stacks. A new condition starts with
+  **Is on you**. The other choices, such as **Value >=**, compare its charges or
+  stacks with the number beside them. A buff that is not on you counts as 0, so
+  "less than 5" also holds without the buff.
+- For a skill, choose which value is compared. **Ready to use** offers
+  **When ready** and **When not ready** instead of a number.
+- The dot is green while the condition holds right now, so you see which one is
+  missing. A condition without a name is ignored.
+
+Example: an icon that shows only while a skill is ready and you have 5 Power Charges.
+
+1. Press **Add tracker**. Set **Watch** to **An active skill** and choose the skill
+   with **Pick**.
+2. Set **Skill value** to **Ready to use** and **Show when** to **When ready**.
+   Leave **When not found** on **Hide the tracker**.
+3. Under **Only while**, press **Add condition**. Enter the name `power_charge`,
+   change **Is on you** to **Value >=** and set the number to 5.
+4. Under **What to show**, tick **Icon**, choose a picture and set **Text** to
+   **None**. **Center on screen** under **Look and position** moves it to the middle.
+
+When you use the skill, the icon disappears. It comes back once the cooldown is over
+and you have 5 charges again. The names of the other charges are `frenzy_charge` and
+`endurance_charge`.
 
 ### What to show
 - **Icon**: a picture before the text. Put PNG, JPG or BMP files (up to
@@ -82,6 +122,8 @@ your character (click a name to copy it) and opens the settings folder.
 - Positions are screen pixels: after changing the game resolution, trackers
   outside the new screen are kept at its edge until you move them.
 - Active skills have no duration, so time left is available for buffs only.
+- All conditions of a tracker must hold together; there is no "one or the other".
+  For that, make two trackers and place them on the same spot.
 
 ## Settings file
 

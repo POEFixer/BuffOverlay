@@ -1,8 +1,9 @@
 // The few settings-tab helpers the SDK kit (POEFixer/plugin_sdk/PluginUi.h)
 // does not have: a row continuation in a label column, wrap-if-it-does-not-fit
-// for button rows, coloured wrapped text, a length-capped text field, a
-// status dot, text cut with an ellipsis and a colour swatch that dims when
-// disabled. Everything else comes from PluginUi.
+// for button rows, the widths of a combo and of a number field, coloured
+// wrapped text, a length-capped text field, a status dot, text cut with an
+// ellipsis and a colour swatch that dims when disabled. Everything else comes
+// from PluginUi.
 #pragma once
 
 #include "../../../../POEFixer/plugin_sdk/PluginUi.h"
@@ -38,6 +39,27 @@ inline void SameLineOrWrap(const PluginUi::LabelColumn& col, float itemWidth) {
     }
 }
 
+// Same, with the new line starting at `x` (a window-local position).
+inline void SameLineOrWrap(float x, float itemWidth) {
+    ImGui::SameLine();
+    if (ImGui::GetContentRegionAvail().x < itemWidth) {
+        ImGui::NewLine();
+        ImGui::SetCursorPosX(x);
+    }
+}
+
+// Width of a combo that shows a text `textWidth` wide in full: its padding and the arrow.
+inline float ComboWidth(float textWidth) {
+    return std::ceil(textWidth) + ImGui::GetStyle().FramePadding.x * 2.0f + ImGui::GetFrameHeight();
+}
+
+// Width of an InputInt that shows a number `textWidth` wide in full: its padding and the two step buttons.
+inline float NumberWidth(float textWidth) {
+    const ImGuiStyle& style = ImGui::GetStyle();
+    return std::ceil(textWidth) + style.FramePadding.x * 2.0f +
+           (ImGui::GetFrameHeight() + style.ItemInnerSpacing.x) * 2.0f;
+}
+
 // Text in a colour, wrapped at the region edge (warnings, confirmations).
 inline void ColoredWrapped(const ImVec4& color, const char* text) {
     ImGui::PushStyleColor(ImGuiCol_Text, color);
@@ -62,8 +84,10 @@ inline bool InputStringMax(const char* id, const char* hint, std::string& text, 
 }
 
 // Small filled dot, vertically centred on a frame-height row.
+inline float StatusDotRadius() { return std::floor(ImGui::GetFontSize() * 0.28f); }
+inline float StatusDotWidth() { return StatusDotRadius() * 2.0f; }
 inline void StatusDot(const ImVec4& color) {
-    const float r = std::floor(ImGui::GetFontSize() * 0.28f);
+    const float r = StatusDotRadius();
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const float h = ImGui::GetFrameHeight();
     ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(std::floor(p.x + r) + 0.5f, std::floor(p.y + h * 0.5f) + 0.5f), r,
